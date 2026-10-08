@@ -1,0 +1,44 @@
+# lattice-audio
+
+`lattice-audio` captures normalized audio from PipeWire, keeps a bounded latest
+waveform and spectrum snapshot, and computes spectrum data through Cava's
+public analyzer API. It is intended for applications that want audio input
+without embedding PipeWire or Cava implementation details.
+
+## Source selection
+
+The initial API supports the default output monitor, a named PipeWire input
+node, or a named output monitor node. For named sources, pass the PipeWire node
+name in `source_node_name`; node discovery and user-facing labels remain with
+the application. The capture stream reconnects when PipeWire drops it.
+
+## Snapshot contract
+
+The API is a versioned C interface with opaque capture handles. Consumers pass
+their own PCM, waveform, and spectrum buffers to
+`lattice_audio_capture_read_v1`; each may be omitted by passing `NULL`. The PCM
+buffer contains the most recent interleaved chunk of up to 4096 normalized
+float frames. Its required element capacity is
+`pcm_frames * pcm_channels`, with sample rate and channel count in the snapshot.
+The waveform contains up to 512 mono float samples normalized to `[-1, 1]`.
+Spectrum data contains `spectrum_bins * spectrum_channels` doubles in
+channel-major order, with up to 2048 bins per channel. A snapshot includes a
+sequence number, PipeWire timestamp, streaming state, silence flag, and
+underrun flag. Set `snapshot.struct_size` before reading; the function reports
+`LATTICE_AUDIO_RESULT_BUFFER_TOO_SMALL` and required sizes when supplied arrays
+are undersized. Reading never exposes internal PipeWire buffers.
+
+Configuration is copied during create, so the caller may release its options
+and source-name storage after `lattice_audio_capture_create_v1` returns.
+Create and start report errors through caller-owned character buffers. The
+real-time PipeWire callback uses bounded processing chunks and never waits for
+snapshot readers.
+
+## Build dependencies
+
+- PipeWire 0.3 development files
+- Cava 0.10.6 or newer
+- Meson 1.3 or newer and a C++23 compiler
+
+The library is LGPL-3.0-or-later and installs its public header and pkg-config
+metadata through Meson.
