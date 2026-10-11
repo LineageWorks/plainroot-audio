@@ -1,5 +1,5 @@
 project(
-  'lattice-audio',
+  'plainroot-audio',
   ['c', 'cpp'],
   version: '0.1.0',
   license: 'LGPL-3.0-or-later',
@@ -17,7 +17,7 @@ pipewire_dep = dependency('libpipewire-0.3', version: '>= 0.3')
 cava_dep = dependency('cava', version: '>= 0.10.6')
 
 audio_library = library(
-  'lattice-audio',
+  'plainroot-audio',
   [
     'src/audio.cpp',
     'src/cava_analyzer.cpp',
@@ -25,23 +25,23 @@ audio_library = library(
   ],
   dependencies: [pipewire_dep, cava_dep],
   include_directories: include_directories('include'),
-  cpp_args: ['-DLATTICE_AUDIO_BUILD', '-fvisibility-inlines-hidden'],
+  cpp_args: ['-DPLAINROOT_AUDIO_BUILD', '-fvisibility-inlines-hidden'],
   version: meson.project_version(),
   soversion: '0',
   gnu_symbol_visibility: 'hidden',
   link_args: ['-Wl,--version-script=' +
-    (meson.current_source_dir() / 'lattice-audio.map')],
-  link_depends: files('lattice-audio.map'),
+    (meson.current_source_dir() / 'plainroot-audio.map')],
+  link_depends: files('plainroot-audio.map'),
   install: true,
 )
 
-install_headers('include/lattice/audio/audio.h', subdir: 'lattice/audio')
+install_headers('include/plainroot/audio/audio.h', subdir: 'plainroot/audio')
 
 pkg = import('pkgconfig')
 pkg.generate(
   audio_library,
-  name: 'lattice-audio',
-  description: 'PipeWire capture and Cava analysis for LatticeDesktop',
+  name: 'plainroot-audio',
+  description: 'PipeWire capture and Cava analysis for PlainrootDE',
   version: meson.project_version(),
   subdirs: '.',
 )

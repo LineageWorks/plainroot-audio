@@ -1,0 +1,6 @@
+PLAINROOT_AUDIO_1.0 {
+  global:
+    plainroot_audio_*;
+  local:
+    *;
+};

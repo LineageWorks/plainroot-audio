@@ -18,7 +18,7 @@ struct pw_thread_loop;
 struct spa_source;
 struct spa_pod;
 
-namespace lattice::audio {
+namespace plainroot::audio {
 
 struct AudioSnapshot {
   std::vector<float> pcm;
@@ -77,7 +77,7 @@ class PipeWireCapture final {
   pw_stream* stream_ = nullptr;
   spa_source* reconnect_source_ = nullptr;
   spa_hook stream_listener_{};
-  lattice::dsp::CavaAnalyzer analyzer_;
+  plainroot::dsp::CavaAnalyzer analyzer_;
   std::array<float, 4096 * 2> conversion_buffer_{};
   static constexpr std::size_t waveform_samples = 512;
   static constexpr std::size_t max_pcm_frames = 4096;
@@ -100,4 +100,4 @@ class PipeWireCapture final {
   unsigned int negotiated_channels_ = 2;
 };
 
-}  // namespace lattice::audio
+}  // namespace plainroot::audio

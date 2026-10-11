@@ -16,7 +16,7 @@
 #include <cstdio>
 #include <cstring>
 
-namespace lattice::audio {
+namespace plainroot::audio {
 
 namespace {
 
@@ -53,7 +53,7 @@ bool PipeWireCapture::start(std::string* error) {
   underrun_.store(false, std::memory_order_release);
   pw_init(nullptr, nullptr);
   pw_initialized_ = true;
-  loop_ = pw_thread_loop_new("lattice-audio", nullptr);
+  loop_ = pw_thread_loop_new("plainroot-audio", nullptr);
   if (loop_ == nullptr) {
     if (error != nullptr) *error = "unable to create PipeWire thread loop";
     pw_deinit();
@@ -122,7 +122,7 @@ bool PipeWireCapture::connect_stream(std::string* error) {
       PW_KEY_MEDIA_TYPE, "Audio",
       PW_KEY_MEDIA_CATEGORY, "Capture",
       PW_KEY_MEDIA_ROLE, "DSP",
-      PW_KEY_NODE_NAME, "lattice-audio-capture",
+      PW_KEY_NODE_NAME, "plainroot-audio-capture",
       PW_KEY_NODE_LATENCY, "512/48000",
       nullptr);
   if (properties == nullptr) {
@@ -136,7 +136,7 @@ bool PipeWireCapture::connect_stream(std::string* error) {
   if (source_kind_ != 0)
     pw_properties_set(properties, PW_KEY_TARGET_OBJECT,
                       source_node_name_.c_str());
-  stream_ = pw_stream_new(core_, "Lattice audio capture", properties);
+  stream_ = pw_stream_new(core_, "PlainrootDE audio capture", properties);
   if (stream_ == nullptr) {
     if (error != nullptr) *error = "unable to create PipeWire capture stream";
     return false;
@@ -234,7 +234,7 @@ void PipeWireCapture::on_stream_state_changed(void* data,
   if (state != PW_STREAM_STATE_STREAMING)
     capture->underrun_.store(true, std::memory_order_release);
   if (capture->debug_) {
-    std::fprintf(stderr, "lattice-audio: debug: PipeWire capture state: %s",
+    std::fprintf(stderr, "plainroot-audio: debug: PipeWire capture state: %s",
                  pw_stream_state_as_string(state));
     if (error != nullptr) std::fprintf(stderr, " (%s)", error);
     std::fputc('\n', stderr);
@@ -273,7 +273,7 @@ void PipeWireCapture::on_reconnect_event(void* data, std::uint64_t count) {
   if (!capture->connect_stream(&error)) {
     capture->streaming_.store(false, std::memory_order_release);
     if (capture->debug_)
-      std::fprintf(stderr, "lattice-audio: debug: PipeWire reconnect failed: %s\n",
+      std::fprintf(stderr, "plainroot-audio: debug: PipeWire reconnect failed: %s\n",
                    error.c_str());
     return;
   }
@@ -287,7 +287,7 @@ void PipeWireCapture::handle_format(const struct spa_pod* param) {
       format.channels > 2 || format.rate == 0) {
     if (debug_)
       std::fprintf(stderr,
-                   "lattice-audio: debug: unsupported PipeWire audio format\n");
+                   "plainroot-audio: debug: unsupported PipeWire audio format\n");
     return;
   }
   if (format.rate == negotiated_rate_ &&
@@ -297,14 +297,14 @@ void PipeWireCapture::handle_format(const struct spa_pod* param) {
   if (!analyzer_.reconfigure(format.rate, static_cast<int>(format.channels),
                              &error)) {
     if (debug_)
-      std::fprintf(stderr, "lattice-audio: debug: Cava reconfigure failed: %s\n",
+      std::fprintf(stderr, "plainroot-audio: debug: Cava reconfigure failed: %s\n",
                    error.c_str());
     return;
   }
   negotiated_rate_ = format.rate;
   negotiated_channels_ = format.channels;
   if (debug_)
-    std::fprintf(stderr, "lattice-audio: debug: PipeWire format changed: %u Hz, %u channel(s)\n",
+    std::fprintf(stderr, "plainroot-audio: debug: PipeWire format changed: %u Hz, %u channel(s)\n",
                  negotiated_rate_, negotiated_channels_);
 }
 
@@ -331,7 +331,7 @@ void PipeWireCapture::process() {
   const auto* source = static_cast<const std::byte*>(data.data) + data_offset;
   if (stride < sample_stride) {
     if (debug_)
-      std::fprintf(stderr, "lattice-audio: debug: invalid PipeWire audio stride\n");
+      std::fprintf(stderr, "plainroot-audio: debug: invalid PipeWire audio stride\n");
     pw_stream_queue_buffer(stream_, buffer);
     return;
   }
@@ -441,7 +441,7 @@ AudioSnapshot PipeWireCapture::latest_snapshot() const {
 }
 
 void PipeWireCapture::log_state(const char* message) const {
-  if (debug_) std::fprintf(stderr, "lattice-audio: debug: %s\n", message);
+  if (debug_) std::fprintf(stderr, "plainroot-audio: debug: %s\n", message);
 }
 
-}  // namespace lattice::audio
+}  // namespace plainroot::audio

@@ -1,6 +1,0 @@
-LATTICE_AUDIO_1.0 {
-  global:
-    lattice_audio_*;
-  local:
-    *;
-};

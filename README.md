@@ -1,6 +1,6 @@
-# lattice-audio
+# plainroot-audio
 
-`lattice-audio` captures normalized audio from PipeWire, keeps a bounded latest
+`plainroot-audio` captures normalized audio from PipeWire, keeps a bounded latest
 waveform and spectrum snapshot, and computes spectrum data through Cava's
 public analyzer API. It is intended for applications that want audio input
 without embedding PipeWire or Cava implementation details.
@@ -16,7 +16,7 @@ the application. The capture stream reconnects when PipeWire drops it.
 
 The API is a versioned C interface with opaque capture handles. Consumers pass
 their own PCM, waveform, and spectrum buffers to
-`lattice_audio_capture_read_v1`; each may be omitted by passing `NULL`. The PCM
+`plainroot_audio_capture_read_v1`; each may be omitted by passing `NULL`. The PCM
 buffer contains the most recent interleaved chunk of up to 4096 normalized
 float frames. Its required element capacity is
 `pcm_frames * pcm_channels`, with sample rate and channel count in the snapshot.
@@ -25,11 +25,11 @@ Spectrum data contains `spectrum_bins * spectrum_channels` doubles in
 channel-major order, with up to 2048 bins per channel. A snapshot includes a
 sequence number, PipeWire timestamp, streaming state, silence flag, and
 underrun flag. Set `snapshot.struct_size` before reading; the function reports
-`LATTICE_AUDIO_RESULT_BUFFER_TOO_SMALL` and required sizes when supplied arrays
+`PLAINROOT_AUDIO_RESULT_BUFFER_TOO_SMALL` and required sizes when supplied arrays
 are undersized. Reading never exposes internal PipeWire buffers.
 
 Configuration is copied during create, so the caller may release its options
-and source-name storage after `lattice_audio_capture_create_v1` returns.
+and source-name storage after `plainroot_audio_capture_create_v1` returns.
 Create and start report errors through caller-owned character buffers. The
 real-time PipeWire callback uses bounded processing chunks and never waits for
 snapshot readers.

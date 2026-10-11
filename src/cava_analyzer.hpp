@@ -8,7 +8,7 @@
 
 struct cava_plan;
 
-namespace lattice::dsp {
+namespace plainroot::dsp {
 
 class CavaAnalyzer final {
  public:
@@ -51,4 +51,4 @@ class CavaAnalyzer final {
   std::atomic<unsigned int> published_{0};
 };
 
-}  // namespace lattice::dsp
+}  // namespace plainroot::dsp

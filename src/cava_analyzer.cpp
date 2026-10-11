@@ -5,7 +5,7 @@
 #include <algorithm>
 #include <cmath>
 
-namespace lattice::dsp {
+namespace plainroot::dsp {
 
 CavaAnalyzer::CavaAnalyzer(std::size_t bars, unsigned int sample_rate,
                            int channels)
@@ -88,4 +88,4 @@ void CavaAnalyzer::copy_latest(std::span<double> destination) const {
   std::copy_n(output_[current].begin(), count, destination.begin());
 }
 
-}  // namespace lattice::dsp
+}  // namespace plainroot::dsp

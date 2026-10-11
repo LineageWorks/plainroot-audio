@@ -1,4 +1,4 @@
-#include <lattice/audio/audio.h>
+#include <plainroot/audio/audio.h>
 
 #include "pipewire_capture.hpp"
 
@@ -11,8 +11,8 @@
 #include <new>
 #include <string>
 
-struct lattice_audio_capture {
-  lattice::audio::PipeWireCapture implementation;
+struct plainroot_audio_capture {
+  plainroot::audio::PipeWireCapture implementation;
 };
 
 namespace {
@@ -23,16 +23,16 @@ void set_error(char* destination, std::uint32_t capacity,
   std::snprintf(destination, capacity, "%s", message.c_str());
 }
 
-bool valid_options(const lattice_audio_options_v1* options) noexcept {
+bool valid_options(const plainroot_audio_options_v1* options) noexcept {
   return options != nullptr && options->struct_size >= sizeof(*options) &&
-      options->abi_version == LATTICE_AUDIO_ABI_VERSION &&
-      options->source_kind >= LATTICE_AUDIO_SOURCE_DEFAULT_OUTPUT_MONITOR &&
-      options->source_kind <= LATTICE_AUDIO_SOURCE_OUTPUT_MONITOR_NODE &&
-      ((options->source_kind == LATTICE_AUDIO_SOURCE_DEFAULT_OUTPUT_MONITOR) ||
+      options->abi_version == PLAINROOT_AUDIO_ABI_VERSION &&
+      options->source_kind >= PLAINROOT_AUDIO_SOURCE_DEFAULT_OUTPUT_MONITOR &&
+      options->source_kind <= PLAINROOT_AUDIO_SOURCE_OUTPUT_MONITOR_NODE &&
+      ((options->source_kind == PLAINROOT_AUDIO_SOURCE_DEFAULT_OUTPUT_MONITOR) ||
        (options->source_node_name != nullptr &&
         options->source_node_name[0] != '\0')) &&
       options->spectrum_bins > 0 &&
-      options->spectrum_bins <= LATTICE_AUDIO_MAX_SPECTRUM_BINS &&
+      options->spectrum_bins <= PLAINROOT_AUDIO_MAX_SPECTRUM_BINS &&
       options->autosensitivity <= 1 && options->low_cutoff_hz > 0 &&
       options->high_cutoff_hz > options->low_cutoff_hz &&
       options->high_cutoff_hz <= 24000 &&
@@ -44,24 +44,24 @@ bool valid_options(const lattice_audio_options_v1* options) noexcept {
 
 extern "C" {
 
-lattice_audio_result lattice_audio_options_default_v1(
-    lattice_audio_options_v1* options) {
-  if (options == nullptr) return LATTICE_AUDIO_RESULT_INVALID_ARGUMENT;
-  *options = lattice_audio_options_v1{
-      sizeof(lattice_audio_options_v1), LATTICE_AUDIO_ABI_VERSION,
-      LATTICE_AUDIO_SOURCE_DEFAULT_OUTPUT_MONITOR, nullptr, 2048, 1, 0.35,
+plainroot_audio_result plainroot_audio_options_default_v1(
+    plainroot_audio_options_v1* options) {
+  if (options == nullptr) return PLAINROOT_AUDIO_RESULT_INVALID_ARGUMENT;
+  *options = plainroot_audio_options_v1{
+      sizeof(plainroot_audio_options_v1), PLAINROOT_AUDIO_ABI_VERSION,
+      PLAINROOT_AUDIO_SOURCE_DEFAULT_OUTPUT_MONITOR, nullptr, 2048, 1, 0.35,
       50, 10000};
-  return LATTICE_AUDIO_RESULT_OK;
+  return PLAINROOT_AUDIO_RESULT_OK;
 }
 
-lattice_audio_result lattice_audio_capture_create_v1(
-    const lattice_audio_options_v1* options, lattice_audio_capture** capture,
+plainroot_audio_result plainroot_audio_capture_create_v1(
+    const plainroot_audio_options_v1* options, plainroot_audio_capture** capture,
     char* error, uint32_t error_capacity) {
   if (capture == nullptr || !valid_options(options))
-    return LATTICE_AUDIO_RESULT_INVALID_ARGUMENT;
+    return PLAINROOT_AUDIO_RESULT_INVALID_ARGUMENT;
   *capture = nullptr;
   try {
-    auto instance = std::make_unique<lattice_audio_capture>();
+    auto instance = std::make_unique<plainroot_audio_capture>();
     std::string message;
     if (!instance->implementation.configure_source(
             static_cast<uint32_t>(options->source_kind),
@@ -71,61 +71,61 @@ lattice_audio_result lattice_audio_capture_create_v1(
             options->noise_reduction, static_cast<int>(options->low_cutoff_hz),
             static_cast<int>(options->high_cutoff_hz), &message)) {
       set_error(error, error_capacity, message);
-      return LATTICE_AUDIO_RESULT_INVALID_ARGUMENT;
+      return PLAINROOT_AUDIO_RESULT_INVALID_ARGUMENT;
     }
     *capture = instance.release();
-    return LATTICE_AUDIO_RESULT_OK;
+    return PLAINROOT_AUDIO_RESULT_OK;
   } catch (const std::bad_alloc&) {
     set_error(error, error_capacity, "unable to allocate audio capture");
-    return LATTICE_AUDIO_RESULT_OUT_OF_MEMORY;
+    return PLAINROOT_AUDIO_RESULT_OUT_OF_MEMORY;
   } catch (const std::exception& exception) {
     set_error(error, error_capacity, exception.what());
-    return LATTICE_AUDIO_RESULT_BACKEND_ERROR;
+    return PLAINROOT_AUDIO_RESULT_BACKEND_ERROR;
   }
 }
 
-void lattice_audio_capture_set_debug_v1(lattice_audio_capture* capture,
+void plainroot_audio_capture_set_debug_v1(plainroot_audio_capture* capture,
                                          uint32_t enabled) {
   if (capture != nullptr) capture->implementation.set_debug(enabled != 0);
 }
 
-lattice_audio_result lattice_audio_capture_start_v1(
-    lattice_audio_capture* capture, char* error, uint32_t error_capacity) {
-  if (capture == nullptr) return LATTICE_AUDIO_RESULT_INVALID_ARGUMENT;
+plainroot_audio_result plainroot_audio_capture_start_v1(
+    plainroot_audio_capture* capture, char* error, uint32_t error_capacity) {
+  if (capture == nullptr) return PLAINROOT_AUDIO_RESULT_INVALID_ARGUMENT;
   try {
     std::string message;
     if (!capture->implementation.start(&message)) {
       set_error(error, error_capacity, message);
-      return LATTICE_AUDIO_RESULT_BACKEND_ERROR;
+      return PLAINROOT_AUDIO_RESULT_BACKEND_ERROR;
     }
-    return LATTICE_AUDIO_RESULT_OK;
+    return PLAINROOT_AUDIO_RESULT_OK;
   } catch (const std::bad_alloc&) {
     set_error(error, error_capacity, "unable to allocate audio capture buffers");
-    return LATTICE_AUDIO_RESULT_OUT_OF_MEMORY;
+    return PLAINROOT_AUDIO_RESULT_OUT_OF_MEMORY;
   } catch (const std::exception& exception) {
     set_error(error, error_capacity, exception.what());
-    return LATTICE_AUDIO_RESULT_BACKEND_ERROR;
+    return PLAINROOT_AUDIO_RESULT_BACKEND_ERROR;
   }
 }
 
-void lattice_audio_capture_stop_v1(lattice_audio_capture* capture) {
+void plainroot_audio_capture_stop_v1(plainroot_audio_capture* capture) {
   if (capture != nullptr) capture->implementation.stop();
 }
 
-void lattice_audio_capture_destroy_v1(lattice_audio_capture* capture) {
+void plainroot_audio_capture_destroy_v1(plainroot_audio_capture* capture) {
   delete capture;
 }
 
-lattice_audio_result lattice_audio_capture_read_v1(
-    lattice_audio_capture* capture, float* pcm, uint32_t pcm_capacity,
+plainroot_audio_result plainroot_audio_capture_read_v1(
+    plainroot_audio_capture* capture, float* pcm, uint32_t pcm_capacity,
     float* waveform, uint32_t waveform_capacity,
     double* spectrum, uint32_t spectrum_capacity,
-    lattice_audio_snapshot_v1* snapshot) {
+    plainroot_audio_snapshot_v1* snapshot) {
   if (capture == nullptr || snapshot == nullptr ||
       snapshot->struct_size < sizeof(*snapshot))
-    return LATTICE_AUDIO_RESULT_INVALID_ARGUMENT;
+    return PLAINROOT_AUDIO_RESULT_INVALID_ARGUMENT;
   if (!capture->implementation.started())
-    return LATTICE_AUDIO_RESULT_NOT_STARTED;
+    return PLAINROOT_AUDIO_RESULT_NOT_STARTED;
   try {
     const auto frame = capture->implementation.latest_snapshot();
     const auto spectrum_bins = capture->implementation.spectrum_bins();
@@ -146,18 +146,18 @@ lattice_audio_result lattice_audio_capture_read_v1(
     if ((pcm != nullptr && pcm_capacity < required_pcm) ||
         (waveform != nullptr && waveform_capacity < frame.waveform.size()) ||
         (spectrum != nullptr && spectrum_capacity < required_spectrum))
-      return LATTICE_AUDIO_RESULT_BUFFER_TOO_SMALL;
+      return PLAINROOT_AUDIO_RESULT_BUFFER_TOO_SMALL;
     if (pcm != nullptr)
       std::copy_n(frame.pcm.begin(), required_pcm, pcm);
     if (waveform != nullptr)
       std::copy(frame.waveform.begin(), frame.waveform.end(), waveform);
     if (spectrum != nullptr)
       std::copy(frame.spectrum.begin(), frame.spectrum.end(), spectrum);
-    return LATTICE_AUDIO_RESULT_OK;
+    return PLAINROOT_AUDIO_RESULT_OK;
   } catch (const std::bad_alloc&) {
-    return LATTICE_AUDIO_RESULT_OUT_OF_MEMORY;
+    return PLAINROOT_AUDIO_RESULT_OUT_OF_MEMORY;
   } catch (...) {
-    return LATTICE_AUDIO_RESULT_BACKEND_ERROR;
+    return PLAINROOT_AUDIO_RESULT_BACKEND_ERROR;
   }
 }
 
