@@ -22,6 +22,8 @@ audio_library = library(
     'src/audio.cpp',
     'src/cava_analyzer.cpp',
     'src/pipewire_capture.cpp',
+    'src/pipewire_runtime.cpp',
+    'src/source_discovery.cpp',
   ],
   dependencies: [pipewire_dep, cava_dep],
   include_directories: include_directories('include'),

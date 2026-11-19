@@ -1,4 +1,5 @@
 #include "pipewire_capture.hpp"
+#include "pipewire_runtime.hpp"
 
 #include <pipewire/context.h>
 #include <pipewire/core.h>
@@ -51,12 +52,12 @@ bool PipeWireCapture::start(std::string* error) {
   next_snapshot_ = 1;
   sequence_ = 0;
   underrun_.store(false, std::memory_order_release);
-  pw_init(nullptr, nullptr);
+  internal::acquire_pipewire_runtime();
   pw_initialized_ = true;
   loop_ = pw_thread_loop_new("plainroot-audio", nullptr);
   if (loop_ == nullptr) {
     if (error != nullptr) *error = "unable to create PipeWire thread loop";
-    pw_deinit();
+    internal::release_pipewire_runtime();
     pw_initialized_ = false;
     return false;
   }

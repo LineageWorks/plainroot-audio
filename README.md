@@ -9,8 +9,16 @@ without embedding PipeWire or Cava implementation details.
 
 The initial API supports the default output monitor, a named PipeWire input
 node, or a named output monitor node. For named sources, pass the PipeWire node
-name in `source_node_name`; node discovery and user-facing labels remain with
-the application. The capture stream reconnects when PipeWire drops it.
+name in `source_node_name`; the capture stream reconnects when PipeWire drops
+it.
+
+`plainroot_audio_source_list_discover_v1` provides a one-shot PipeWire node
+snapshot for source pickers. It returns explicit input nodes and output
+monitors with a stable `node.name` identity and the node's user-facing
+description. The system default output monitor remains a built-in source kind
+and is not included in the enumerated node list. The list is only a snapshot;
+the chosen node may disappear before a capture starts, and applications
+should retain the saved identity while presenting it as unavailable.
 
 ## Snapshot contract
 

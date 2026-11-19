@@ -25,6 +25,7 @@ extern "C" {
 #define PLAINROOT_AUDIO_MAX_PCM_FRAMES 4096u
 
 typedef struct plainroot_audio_capture plainroot_audio_capture;
+typedef struct plainroot_audio_source_list plainroot_audio_source_list;
 
 typedef enum plainroot_audio_result {
   PLAINROOT_AUDIO_RESULT_OK = 0,
@@ -40,6 +41,13 @@ typedef enum plainroot_audio_source_kind {
   PLAINROOT_AUDIO_SOURCE_INPUT_NODE = 1,
   PLAINROOT_AUDIO_SOURCE_OUTPUT_MONITOR_NODE = 2
 } plainroot_audio_source_kind;
+
+typedef struct plainroot_audio_source_info_v1 {
+  uint32_t struct_size;
+  plainroot_audio_source_kind kind;
+  const char* node_name;
+  const char* display_name;
+} plainroot_audio_source_info_v1;
 
 typedef struct plainroot_audio_options_v1 {
   uint32_t struct_size;
@@ -70,6 +78,33 @@ typedef struct plainroot_audio_snapshot_v1 {
 
 PLAINROOT_AUDIO_API plainroot_audio_result
 plainroot_audio_options_default_v1(plainroot_audio_options_v1* options);
+
+/* Discover explicit PipeWire input and output-monitor nodes. The system
+ * default output monitor is represented by
+ * PLAINROOT_AUDIO_SOURCE_DEFAULT_OUTPUT_MONITOR in capture options and is not
+ * included in this list. Source strings are borrowed from the list and remain
+ * valid until it is destroyed. node_name is the PipeWire node.name accepted by
+ * capture options; display_name is a user-facing PipeWire description with
+ * node_name as fallback. This is a snapshot: a source may disappear after
+ * discovery, so capture can still fail if it is no longer available. */
+PLAINROOT_AUDIO_API plainroot_audio_result
+plainroot_audio_source_list_discover_v1(
+    plainroot_audio_source_list** sources, char* error,
+    uint32_t error_capacity);
+
+PLAINROOT_AUDIO_API uint32_t
+plainroot_audio_source_list_count_v1(
+    const plainroot_audio_source_list* sources);
+
+/* Set source->struct_size before calling. Returned string pointers are
+ * borrowed from sources and must not be freed by the caller. */
+PLAINROOT_AUDIO_API plainroot_audio_result
+plainroot_audio_source_list_get_v1(
+    const plainroot_audio_source_list* sources, uint32_t index,
+    plainroot_audio_source_info_v1* source);
+
+PLAINROOT_AUDIO_API void
+plainroot_audio_source_list_destroy_v1(plainroot_audio_source_list* sources);
 
 PLAINROOT_AUDIO_API plainroot_audio_result
 plainroot_audio_capture_create_v1(const plainroot_audio_options_v1* options,
