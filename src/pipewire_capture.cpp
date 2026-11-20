@@ -214,7 +214,7 @@ void PipeWireCapture::stop() {
   if (initialized_) log_state("PipeWire capture stopped");
   initialized_ = false;
   if (pw_initialized_) {
-    pw_deinit();
+    internal::release_pipewire_runtime();
     pw_initialized_ = false;
   }
 }
