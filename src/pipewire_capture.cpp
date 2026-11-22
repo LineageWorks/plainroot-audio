@@ -425,27 +425,24 @@ void PipeWireCapture::process() {
   underrun_.store(false, std::memory_order_release);
   std::size_t offset = 0;
   while (offset < available) {
-    const std::size_t count = std::min<std::size_t>(
-        max_pcm_frames, available - offset);
-    float peak = 0.0F;
-    for (std::size_t frame = 0; frame < count; ++frame) {
-      const auto* values = reinterpret_cast<const float*>(source +
-          (offset + frame) * stride);
-      conversion_buffer_[frame * negotiated_channels_] = values[0];
-      peak = std::max(peak, std::abs(values[0]));
-      if (negotiated_channels_ == 2) {
-        conversion_buffer_[frame * negotiated_channels_ + 1] = values[1];
-        peak = std::max(peak, std::abs(values[1]));
-      }
+    const auto count = std::min(max_pcm_frames, available - offset);
+    const auto* chunk = source + offset * stride;
+    if (stride == sample_stride) {
+      std::memcpy(conversion_buffer_.data(), chunk, count * sample_stride);
+    } else {
+      for (std::size_t frame = 0; frame < count; ++frame)
+        std::memcpy(conversion_buffer_.data() + frame * negotiated_channels_,
+                    chunk + frame * stride, sample_stride);
     }
+    const std::span samples(conversion_buffer_.data(), count * negotiated_channels_);
+    const bool silent = std::ranges::none_of(samples, [](float value) {
+      return std::abs(value) >= silence_threshold;
+    });
     const auto tail_frames = static_cast<std::size_t>(negotiated_rate_ / 4);
-    const bool silent = peak < silence_threshold;
     quiet_frames_ = silent ? std::min(quiet_frames_ + count, tail_frames) : 0;
     const bool spectrum_settled = activity_fd_ >= 0 && quiet_frames_ >= tail_frames;
-    if (!spectrum_settled)
-      analyzer_.process(std::span<const float>(conversion_buffer_.data(),
-                                               count * negotiated_channels_));
-    publish_snapshot(conversion_buffer_.data(), count, buffer->time, silent, spectrum_settled);
+    if (!spectrum_settled) analyzer_.process(samples);
+    publish_snapshot(samples.data(), count, buffer->time, silent, spectrum_settled);
     offset += count;
   }
   pw_stream_queue_buffer(stream_, buffer);
@@ -485,12 +482,11 @@ void PipeWireCapture::publish_snapshot(const float* samples, std::size_t frames,
     snapshot.spectrum.resize(spectrum_size);
   snapshot.spectrum_channels = analyzer_.channels();
   const std::size_t count = std::min(frames, waveform_samples);
-  for (std::size_t frame = 0; frame < count; ++frame) {
-    float value = 0.0F;
-    for (unsigned int channel = 0; channel < negotiated_channels_; ++channel)
-      value += samples[frame * negotiated_channels_ + channel];
-    value /= static_cast<float>(negotiated_channels_);
-    snapshot.waveform[frame] = value;
+  if (count > 0 && negotiated_channels_ == 1) {
+    std::copy_n(samples, count, snapshot.waveform.begin());
+  } else {
+    for (std::size_t frame = 0; frame < count; ++frame)
+      snapshot.waveform[frame] = (samples[2 * frame] + samples[2 * frame + 1]) * 0.5F;
   }
   std::fill(snapshot.waveform.begin() + count, snapshot.waveform.end(), 0.0F);
   if (spectrum_settled) {
