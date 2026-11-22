@@ -128,7 +128,8 @@ plainroot_audio_capture_destroy_v1(plainroot_audio_capture* capture);
 /* Call before starting capture to opt in to a pollable Linux eventfd.
  * The descriptor remains owned by capture until destroy. Drain it before
  * reading the latest snapshot. Activity notifications coalesce and cover
- * non-silent snapshots, transitions to silence, and stream state changes. */
+ * non-silent snapshots, transitions to silence, and stream state changes.
+ * Spectrum analysis sleeps during settled silence and resumes on audio. */
 PLAINROOT_AUDIO_API int
 plainroot_audio_capture_activity_fd_v1(plainroot_audio_capture* capture);
 

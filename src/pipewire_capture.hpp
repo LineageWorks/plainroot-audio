@@ -33,6 +33,7 @@ struct AudioSnapshot {
   std::uint64_t timestamp_ns = 0;
   bool silent = true;
   bool underrun = false;
+  bool spectrum_settled = true;
 };
 
 class PipeWireCapture final {
@@ -78,7 +79,7 @@ class PipeWireCapture final {
   void handle_format(const struct spa_pod* param);
   void process();
   void publish_snapshot(const float* samples, std::size_t frames,
-                        std::uint64_t timestamp_ns);
+                        std::uint64_t timestamp_ns, bool silent, bool spectrum_settled);
   void notify_activity() const;
   void log_state(const char* message) const;
 
@@ -101,6 +102,7 @@ class PipeWireCapture final {
   std::atomic<unsigned int> published_snapshot_{0};
   unsigned int next_snapshot_ = 0;
   std::uint64_t sequence_ = 0;
+  std::size_t quiet_frames_ = 0;
   int activity_fd_ = -1;
   std::atomic<bool> streaming_{false};
   std::atomic<bool> underrun_{false};
