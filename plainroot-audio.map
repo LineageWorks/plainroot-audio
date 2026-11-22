@@ -4,3 +4,8 @@ PLAINROOT_AUDIO_1.0 {
   local:
     *;
 };
+
+PLAINROOT_AUDIO_1.1 {
+  global:
+    plainroot_audio_capture_activity_fd_v1;
+} PLAINROOT_AUDIO_1.0;

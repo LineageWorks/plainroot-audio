@@ -2,9 +2,7 @@
 
 #include "pipewire_capture.hpp"
 
-#include <algorithm>
 #include <cstdio>
-#include <cstring>
 #include <cmath>
 #include <exception>
 #include <memory>
@@ -116,6 +114,10 @@ void plainroot_audio_capture_destroy_v1(plainroot_audio_capture* capture) {
   delete capture;
 }
 
+int plainroot_audio_capture_activity_fd_v1(plainroot_audio_capture* capture) {
+  return capture != nullptr ? capture->implementation.activity_fd() : -1;
+}
+
 plainroot_audio_result plainroot_audio_capture_read_v1(
     plainroot_audio_capture* capture, float* pcm, uint32_t pcm_capacity,
     float* waveform, uint32_t waveform_capacity,
@@ -126,39 +128,8 @@ plainroot_audio_result plainroot_audio_capture_read_v1(
     return PLAINROOT_AUDIO_RESULT_INVALID_ARGUMENT;
   if (!capture->implementation.started())
     return PLAINROOT_AUDIO_RESULT_NOT_STARTED;
-  try {
-    const auto frame = capture->implementation.latest_snapshot();
-    const auto spectrum_bins = capture->implementation.spectrum_bins();
-    const auto required_spectrum = spectrum_bins * frame.spectrum_channels;
-    const auto required_pcm = static_cast<std::size_t>(frame.pcm_frames) *
-                              frame.pcm_channels;
-    snapshot->waveform_frames = static_cast<uint32_t>(frame.waveform.size());
-    snapshot->pcm_frames = frame.pcm_frames;
-    snapshot->pcm_channels = frame.pcm_channels;
-    snapshot->sample_rate = frame.sample_rate;
-    snapshot->spectrum_bins = static_cast<uint32_t>(spectrum_bins);
-    snapshot->spectrum_channels = frame.spectrum_channels;
-    snapshot->sequence = frame.sequence;
-    snapshot->timestamp_ns = frame.timestamp_ns;
-    snapshot->is_streaming = capture->implementation.streaming() ? 1u : 0u;
-    snapshot->is_silent = frame.silent ? 1u : 0u;
-    snapshot->has_underrun = frame.underrun ? 1u : 0u;
-    if ((pcm != nullptr && pcm_capacity < required_pcm) ||
-        (waveform != nullptr && waveform_capacity < frame.waveform.size()) ||
-        (spectrum != nullptr && spectrum_capacity < required_spectrum))
-      return PLAINROOT_AUDIO_RESULT_BUFFER_TOO_SMALL;
-    if (pcm != nullptr)
-      std::copy_n(frame.pcm.begin(), required_pcm, pcm);
-    if (waveform != nullptr)
-      std::copy(frame.waveform.begin(), frame.waveform.end(), waveform);
-    if (spectrum != nullptr)
-      std::copy(frame.spectrum.begin(), frame.spectrum.end(), spectrum);
-    return PLAINROOT_AUDIO_RESULT_OK;
-  } catch (const std::bad_alloc&) {
-    return PLAINROOT_AUDIO_RESULT_OUT_OF_MEMORY;
-  } catch (...) {
-    return PLAINROOT_AUDIO_RESULT_BACKEND_ERROR;
-  }
+  return capture->implementation.read(pcm, pcm_capacity, waveform, waveform_capacity,
+                                      spectrum, spectrum_capacity, *snapshot);
 }
 
 }  // extern "C"

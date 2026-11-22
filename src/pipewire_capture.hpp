@@ -2,6 +2,7 @@
 
 #include "cava_analyzer.hpp"
 
+#include <plainroot/audio/audio.h>
 #include <pipewire/stream.h>
 #include <spa/utils/hook.h>
 
@@ -51,8 +52,11 @@ class PipeWireCapture final {
   void set_debug(bool enabled) { debug_ = enabled; }
   bool started() const { return initialized_; }
   bool streaming() const { return streaming_.load(std::memory_order_acquire); }
-  std::size_t spectrum_bins() const { return analyzer_.bars(); }
-  AudioSnapshot latest_snapshot() const;
+  int activity_fd();
+  plainroot_audio_result read(float* pcm, std::uint32_t pcm_capacity,
+                             float* waveform, std::uint32_t waveform_capacity,
+                             double* spectrum, std::uint32_t spectrum_capacity,
+                             plainroot_audio_snapshot_v1& metadata) const;
 
  private:
   static void on_stream_destroy(void* data);
@@ -63,12 +67,19 @@ class PipeWireCapture final {
   static void on_stream_process(void* data);
   static void on_stream_drained(void* data);
   static void on_reconnect_event(void* data, std::uint64_t count);
+  static void on_core_error(void* data, std::uint32_t id, int sequence, int result,
+                            const char* message);
+  static void on_core_retry(void* data, std::uint64_t expirations);
 
+  bool connect_core();
+  void disconnect_core();
+  void schedule_core_retry();
   bool connect_stream(std::string* error);
   void handle_format(const struct spa_pod* param);
   void process();
   void publish_snapshot(const float* samples, std::size_t frames,
                         std::uint64_t timestamp_ns);
+  void notify_activity() const;
   void log_state(const char* message) const;
 
   pw_thread_loop* loop_ = nullptr;
@@ -76,6 +87,8 @@ class PipeWireCapture final {
   pw_core* core_ = nullptr;
   pw_stream* stream_ = nullptr;
   spa_source* reconnect_source_ = nullptr;
+  spa_source* core_retry_ = nullptr;
+  spa_hook core_listener_{};
   spa_hook stream_listener_{};
   plainroot::dsp::CavaAnalyzer analyzer_;
   std::array<float, 4096 * 2> conversion_buffer_{};
@@ -88,6 +101,7 @@ class PipeWireCapture final {
   std::atomic<unsigned int> published_snapshot_{0};
   unsigned int next_snapshot_ = 0;
   std::uint64_t sequence_ = 0;
+  int activity_fd_ = -1;
   std::atomic<bool> streaming_{false};
   std::atomic<bool> underrun_{false};
   std::atomic<bool> stopping_{false};
@@ -96,6 +110,7 @@ class PipeWireCapture final {
   std::string source_node_name_;
   bool pw_initialized_ = false;
   bool initialized_ = false;
+  bool core_lost_ = false;
   unsigned int negotiated_rate_ = 48000;
   unsigned int negotiated_channels_ = 2;
 };

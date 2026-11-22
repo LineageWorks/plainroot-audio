@@ -42,6 +42,12 @@ Create and start report errors through caller-owned character buffers. The
 real-time PipeWire callback uses bounded processing chunks and never waits for
 snapshot readers.
 
+Polling consumers can opt in to `plainroot_audio_capture_activity_fd_v1`
+before starting capture. The capture owns this nonblocking eventfd. Drain it
+and read the latest snapshot when it becomes readable. It coalesces active
+audio, transitions to silence, and stream state changes. A running capture
+retries its connection if the PipeWire server restarts.
+
 ## Build dependencies
 
 - PipeWire 0.3 development files

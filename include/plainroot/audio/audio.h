@@ -125,6 +125,13 @@ plainroot_audio_capture_stop_v1(plainroot_audio_capture* capture);
 PLAINROOT_AUDIO_API void
 plainroot_audio_capture_destroy_v1(plainroot_audio_capture* capture);
 
+/* Call before starting capture to opt in to a pollable Linux eventfd.
+ * The descriptor remains owned by capture until destroy. Drain it before
+ * reading the latest snapshot. Activity notifications coalesce and cover
+ * non-silent snapshots, transitions to silence, and stream state changes. */
+PLAINROOT_AUDIO_API int
+plainroot_audio_capture_activity_fd_v1(plainroot_audio_capture* capture);
+
 /* Set snapshot->struct_size to sizeof(*snapshot) before calling. */
 /* Copies the latest interleaved PCM chunk, mono waveform, and channel spectra
  * into caller buffers. Any destination may be NULL to skip that data. On

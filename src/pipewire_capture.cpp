@@ -16,6 +16,8 @@
 #include <cmath>
 #include <cstdio>
 #include <cstring>
+#include <sys/eventfd.h>
+#include <unistd.h>
 
 namespace plainroot::audio {
 
@@ -28,6 +30,17 @@ constexpr unsigned int requested_channels = 2;
 
 PipeWireCapture::~PipeWireCapture() {
   stop();
+  if (activity_fd_ >= 0) close(activity_fd_);
+}
+
+int PipeWireCapture::activity_fd() {
+  if (activity_fd_ < 0 && !initialized_)
+    activity_fd_ = eventfd(0, EFD_CLOEXEC | EFD_NONBLOCK);
+  return activity_fd_;
+}
+
+void PipeWireCapture::notify_activity() const {
+  if (activity_fd_ >= 0) (void)eventfd_write(activity_fd_, 1);
 }
 
 bool PipeWireCapture::start(std::string* error) {
@@ -44,9 +57,13 @@ bool PipeWireCapture::start(std::string* error) {
     snapshot.pcm_channels = 0;
     snapshot.sample_rate = 0;
     snapshot.waveform.assign(waveform_samples, 0.0F);
-    snapshot.spectrum.reserve(2048 * 2);
+    snapshot.spectrum.reserve(analyzer_.bars() * 2);
     snapshot.spectrum.assign(analyzer_.bars() * analyzer_.channels(), 0.0);
     snapshot.spectrum_channels = analyzer_.channels();
+    snapshot.sequence = 0;
+    snapshot.timestamp_ns = 0;
+    snapshot.silent = true;
+    snapshot.underrun = false;
   }
   published_snapshot_.store(0, std::memory_order_release);
   next_snapshot_ = 1;
@@ -67,12 +84,6 @@ bool PipeWireCapture::start(std::string* error) {
     stop();
     return false;
   }
-  core_ = pw_context_connect(context_, nullptr, 0);
-  if (core_ == nullptr) {
-    if (error != nullptr) *error = "unable to connect to PipeWire";
-    stop();
-    return false;
-  }
   if (pw_thread_loop_start(loop_) < 0) {
     if (error != nullptr) *error = "unable to start PipeWire thread loop";
     stop();
@@ -81,17 +92,80 @@ bool PipeWireCapture::start(std::string* error) {
   pw_thread_loop_lock(loop_);
   reconnect_source_ = pw_loop_add_event(
       pw_thread_loop_get_loop(loop_), on_reconnect_event, this);
-  const bool connected = connect_stream(error);
+  core_retry_ = pw_loop_add_timer(
+      pw_thread_loop_get_loop(loop_), on_core_retry, this);
+  const bool has_sources = reconnect_source_ != nullptr && core_retry_ != nullptr;
+  const bool has_core = has_sources && connect_core();
+  const bool connected = has_core && connect_stream(error);
   pw_thread_loop_unlock(loop_);
-  if (reconnect_source_ == nullptr || !connected) {
-    if (error != nullptr && reconnect_source_ == nullptr)
-      *error = "unable to create PipeWire reconnect event";
+  if (!connected) {
+    if (error != nullptr && !has_core)
+      *error = has_sources ? "unable to connect to PipeWire" : "unable to schedule PipeWire reconnection";
     stop();
     return false;
   }
   initialized_ = true;
   log_state("PipeWire capture started");
   return true;
+}
+
+bool PipeWireCapture::connect_core() {
+  core_ = pw_context_connect(context_, nullptr, 0);
+  if (core_ == nullptr) return false;
+  static const auto events = [] {
+    pw_core_events callbacks{};
+    callbacks.version = PW_VERSION_CORE_EVENTS;
+    callbacks.error = on_core_error;
+    return callbacks;
+  }();
+  spa_zero(core_listener_);
+  pw_core_add_listener(core_, &core_listener_, &events, this);
+  core_lost_ = false;
+  return true;
+}
+
+void PipeWireCapture::disconnect_core() {
+  if (stream_ != nullptr) {
+    pw_stream_disconnect(stream_);
+    pw_stream_destroy(stream_);
+    stream_ = nullptr;
+  }
+  if (core_ != nullptr) {
+    spa_hook_remove(&core_listener_);
+    pw_core_disconnect(core_);
+    core_ = nullptr;
+  }
+}
+
+void PipeWireCapture::schedule_core_retry() {
+  if (core_retry_ == nullptr) return;
+  timespec delay{3, 0};
+  pw_loop_update_timer(pw_thread_loop_get_loop(loop_), core_retry_, &delay, nullptr, false);
+}
+
+void PipeWireCapture::on_core_error(void* data, std::uint32_t id, int, int result,
+                                    const char*) {
+  auto* capture = static_cast<PipeWireCapture*>(data);
+  if (id != PW_ID_CORE || (result != -EPIPE && result != -ECONNRESET && result != -ENOTCONN) ||
+      capture->stopping_.load(std::memory_order_acquire) || capture->core_lost_)
+    return;
+  capture->core_lost_ = true;
+  capture->streaming_.store(false, std::memory_order_release);
+  capture->notify_activity();
+  capture->schedule_core_retry();
+}
+
+void PipeWireCapture::on_core_retry(void* data, std::uint64_t) {
+  auto* capture = static_cast<PipeWireCapture*>(data);
+  if (capture->stopping_.load(std::memory_order_acquire)) return;
+  capture->disconnect_core();
+  std::string error;
+  if (capture->connect_core() && capture->connect_stream(&error)) {
+    capture->log_state("PipeWire transport reconnected");
+  } else {
+    capture->core_lost_ = true;
+    capture->schedule_core_retry();
+  }
 }
 
 bool PipeWireCapture::configure_spectrum(std::size_t sample_count, int autosens,
@@ -186,20 +260,19 @@ bool PipeWireCapture::connect_stream(std::string* error) {
 
 void PipeWireCapture::stop() {
   stopping_.store(true, std::memory_order_release);
-  streaming_.store(false, std::memory_order_release);
-  if (loop_ != nullptr && core_ != nullptr) {
+  if (streaming_.exchange(false, std::memory_order_acq_rel))
+    notify_activity();
+  if (loop_ != nullptr) {
     pw_thread_loop_lock(loop_);
-    if (stream_ != nullptr) {
-      pw_stream_disconnect(stream_);
-      pw_stream_destroy(stream_);
-      stream_ = nullptr;
-    }
+    disconnect_core();
     if (reconnect_source_ != nullptr) {
       pw_loop_destroy_source(pw_thread_loop_get_loop(loop_), reconnect_source_);
       reconnect_source_ = nullptr;
     }
-    pw_core_disconnect(core_);
-    core_ = nullptr;
+    if (core_retry_ != nullptr) {
+      pw_loop_destroy_source(pw_thread_loop_get_loop(loop_), core_retry_);
+      core_retry_ = nullptr;
+    }
     pw_thread_loop_unlock(loop_);
   }
   if (loop_ != nullptr) {
@@ -230,8 +303,9 @@ void PipeWireCapture::on_stream_state_changed(void* data,
                                               const char* error) {
   auto* capture = static_cast<PipeWireCapture*>(data);
   (void)old_state;
-  capture->streaming_.store(state == PW_STREAM_STATE_STREAMING,
-                            std::memory_order_release);
+  const bool streaming = state == PW_STREAM_STATE_STREAMING;
+  if (capture->streaming_.exchange(streaming, std::memory_order_acq_rel) != streaming)
+    capture->notify_activity();
   if (state != PW_STREAM_STATE_STREAMING)
     capture->underrun_.store(true, std::memory_order_release);
   if (capture->debug_) {
@@ -264,7 +338,7 @@ void PipeWireCapture::on_stream_drained(void* data) {
 void PipeWireCapture::on_reconnect_event(void* data, std::uint64_t count) {
   (void)count;
   auto* capture = static_cast<PipeWireCapture*>(data);
-  if (capture->stopping_.load(std::memory_order_acquire)) return;
+  if (capture->stopping_.load(std::memory_order_acquire) || capture->core_lost_) return;
   if (capture->stream_ != nullptr) {
     pw_stream_disconnect(capture->stream_);
     pw_stream_destroy(capture->stream_);
@@ -381,6 +455,7 @@ void PipeWireCapture::publish_snapshot(const float* samples, std::size_t frames,
   // Never wait in PipeWire's real-time callback. With three slots, a reader
   // holding an older snapshot still leaves a writable slot in normal use.
   if (next == snapshot_count) return;
+  const bool was_silent = snapshots_[current].silent;
   auto& snapshot = snapshots_[next];
   snapshot.pcm_frames = static_cast<std::uint32_t>(
       std::min(frames, max_pcm_frames));
@@ -400,11 +475,13 @@ void PipeWireCapture::publish_snapshot(const float* samples, std::size_t frames,
   float peak = 0.0F;
   for (std::size_t frame = 0; frame < count; ++frame) {
     float value = 0.0F;
-    for (unsigned int channel = 0; channel < negotiated_channels_; ++channel)
-      value += samples[frame * negotiated_channels_ + channel];
+    for (unsigned int channel = 0; channel < negotiated_channels_; ++channel) {
+      const auto sample = samples[frame * negotiated_channels_ + channel];
+      value += sample;
+      peak = std::max(peak, std::abs(sample));
+    }
     value /= static_cast<float>(negotiated_channels_);
     snapshot.waveform[frame] = value;
-    peak = std::max(peak, std::abs(value));
   }
   analyzer_.copy_latest(snapshot.spectrum);
   snapshot.sequence = ++sequence_;
@@ -414,9 +491,14 @@ void PipeWireCapture::publish_snapshot(const float* samples, std::size_t frames,
   snapshot_readers_[next].store(0, std::memory_order_release);
   published_snapshot_.store(next, std::memory_order_release);
   next_snapshot_ = (next + 1) % snapshot_count;
+  if (!snapshot.silent || !was_silent) notify_activity();
 }
 
-AudioSnapshot PipeWireCapture::latest_snapshot() const {
+plainroot_audio_result PipeWireCapture::read(
+    float* pcm, std::uint32_t pcm_capacity,
+    float* waveform, std::uint32_t waveform_capacity,
+    double* spectrum, std::uint32_t spectrum_capacity,
+    plainroot_audio_snapshot_v1& metadata) const {
   for (;;) {
     const unsigned int current = published_snapshot_.load(std::memory_order_acquire);
     auto state = snapshot_readers_[current].load(std::memory_order_relaxed);
@@ -429,15 +511,30 @@ AudioSnapshot PipeWireCapture::latest_snapshot() const {
       snapshot_readers_[current].fetch_sub(1, std::memory_order_release);
       continue;
     }
-    AudioSnapshot result;
-    try {
-      result = snapshots_[current];
-    } catch (...) {
-      snapshot_readers_[current].fetch_sub(1, std::memory_order_release);
-      throw;
+    const auto& frame = snapshots_[current];
+    const auto required_pcm = static_cast<std::size_t>(frame.pcm_frames) *
+                              frame.pcm_channels;
+    metadata.waveform_frames = static_cast<std::uint32_t>(frame.waveform.size());
+    metadata.pcm_frames = frame.pcm_frames;
+    metadata.pcm_channels = frame.pcm_channels;
+    metadata.sample_rate = frame.sample_rate;
+    metadata.spectrum_bins = static_cast<std::uint32_t>(analyzer_.bars());
+    metadata.spectrum_channels = frame.spectrum_channels;
+    metadata.sequence = frame.sequence;
+    metadata.timestamp_ns = frame.timestamp_ns;
+    metadata.is_streaming = streaming();
+    metadata.is_silent = frame.silent;
+    metadata.has_underrun = frame.underrun;
+    const bool fits = (pcm == nullptr || pcm_capacity >= required_pcm) &&
+                      (waveform == nullptr || waveform_capacity >= frame.waveform.size()) &&
+                      (spectrum == nullptr || spectrum_capacity >= frame.spectrum.size());
+    if (fits) {
+      if (pcm != nullptr) std::copy_n(frame.pcm.begin(), required_pcm, pcm);
+      if (waveform != nullptr) std::copy(frame.waveform.begin(), frame.waveform.end(), waveform);
+      if (spectrum != nullptr) std::copy(frame.spectrum.begin(), frame.spectrum.end(), spectrum);
     }
     snapshot_readers_[current].fetch_sub(1, std::memory_order_release);
-    return result;
+    return fits ? PLAINROOT_AUDIO_RESULT_OK : PLAINROOT_AUDIO_RESULT_BUFFER_TOO_SMALL;
   }
 }
 
