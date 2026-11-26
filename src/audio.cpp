@@ -29,7 +29,6 @@ bool valid_options(const plainroot_audio_options_v1* options) noexcept {
       ((options->source_kind == PLAINROOT_AUDIO_SOURCE_DEFAULT_OUTPUT_MONITOR) ||
        (options->source_node_name != nullptr &&
         options->source_node_name[0] != '\0')) &&
-      options->spectrum_bins > 0 &&
       options->spectrum_bins <= PLAINROOT_AUDIO_MAX_SPECTRUM_BINS &&
       options->autosensitivity <= 1 && options->low_cutoff_hz > 0 &&
       options->high_cutoff_hz > options->low_cutoff_hz &&

@@ -92,6 +92,7 @@ class PipeWireCapture final {
   spa_hook core_listener_{};
   spa_hook stream_listener_{};
   plainroot::dsp::CavaAnalyzer analyzer_;
+  bool spectrum_enabled_ = true;
   std::array<float, 4096 * 2> conversion_buffer_{};
   static constexpr std::size_t waveform_samples = 512;
   static constexpr std::size_t max_pcm_frames = 4096;

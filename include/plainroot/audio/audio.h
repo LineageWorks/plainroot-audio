@@ -54,7 +54,7 @@ typedef struct plainroot_audio_options_v1 {
   uint32_t abi_version;
   plainroot_audio_source_kind source_kind;
   const char* source_node_name;
-  uint32_t spectrum_bins;
+  uint32_t spectrum_bins; /* Zero requests PCM and waveform without analysis. */
   uint32_t autosensitivity;
   double noise_reduction;
   uint32_t low_cutoff_hz;
@@ -136,7 +136,8 @@ plainroot_audio_capture_activity_fd_v1(plainroot_audio_capture* capture);
 /* Set snapshot->struct_size to sizeof(*snapshot) before calling. */
 /* Copies the latest interleaved PCM chunk, mono waveform, and channel spectra
  * into caller buffers. Any destination may be NULL to skip that data. On
- * BUFFER_TOO_SMALL, snapshot contains the required capacities. */
+ * BUFFER_TOO_SMALL, snapshot contains the required capacities. Without
+ * spectrum analysis, spectrum_bins and spectrum_channels are both zero. */
 PLAINROOT_AUDIO_API plainroot_audio_result
 plainroot_audio_capture_read_v1(plainroot_audio_capture* capture,
                               float* pcm, uint32_t pcm_capacity,

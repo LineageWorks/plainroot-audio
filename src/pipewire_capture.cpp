@@ -48,19 +48,21 @@ bool PipeWireCapture::start(std::string* error) {
   if (initialized_) return true;
   stopping_.store(false, std::memory_order_release);
   std::string analyzer_error;
-  if (!analyzer_.initialize(&analyzer_error)) {
+  if (spectrum_enabled_ && !analyzer_.initialize(&analyzer_error)) {
     if (error != nullptr) *error = analyzer_error;
     return false;
   }
+  const auto spectrum_bins = spectrum_enabled_ ? analyzer_.bars() : 0;
+  const auto spectrum_channels = spectrum_enabled_ ? analyzer_.channels() : 0;
   for (auto& snapshot : snapshots_) {
     snapshot.pcm.assign(max_pcm_frames * 2, 0.0F);
     snapshot.pcm_frames = 0;
     snapshot.pcm_channels = 0;
     snapshot.sample_rate = 0;
     snapshot.waveform.assign(waveform_samples, 0.0F);
-    snapshot.spectrum.reserve(analyzer_.bars() * 2);
-    snapshot.spectrum.assign(analyzer_.bars() * analyzer_.channels(), 0.0);
-    snapshot.spectrum_channels = analyzer_.channels();
+    snapshot.spectrum.reserve(spectrum_bins * 2);
+    snapshot.spectrum.assign(spectrum_bins * spectrum_channels, 0.0);
+    snapshot.spectrum_channels = spectrum_channels;
     snapshot.sequence = 0;
     snapshot.timestamp_ns = 0;
     snapshot.silent = true;
@@ -174,7 +176,9 @@ void PipeWireCapture::on_core_retry(void* data, std::uint64_t) {
 bool PipeWireCapture::configure_spectrum(std::size_t sample_count, int autosens,
                                          double noise_reduction, int low_cutoff,
                                          int high_cutoff, std::string* error) {
-  return analyzer_.configure(sample_count, autosens, noise_reduction,
+  spectrum_enabled_ = sample_count != 0;
+  return !spectrum_enabled_ ||
+         analyzer_.configure(sample_count, autosens, noise_reduction,
                              low_cutoff, high_cutoff, error);
 }
 
@@ -372,8 +376,8 @@ void PipeWireCapture::handle_format(const struct spa_pod* param) {
       format.channels == negotiated_channels_)
     return;
   std::string error;
-  if (!analyzer_.reconfigure(format.rate, static_cast<int>(format.channels),
-                             &error)) {
+  if (spectrum_enabled_ &&
+      !analyzer_.reconfigure(format.rate, static_cast<int>(format.channels), &error)) {
     if (debug_)
       std::fprintf(stderr, "plainroot-audio: debug: Cava reconfigure failed: %s\n",
                    error.c_str());
@@ -441,7 +445,7 @@ void PipeWireCapture::process() {
     const auto tail_frames = static_cast<std::size_t>(negotiated_rate_ / 4);
     quiet_frames_ = silent ? std::min(quiet_frames_ + count, tail_frames) : 0;
     const bool spectrum_settled = activity_fd_ >= 0 && quiet_frames_ >= tail_frames;
-    if (!spectrum_settled) analyzer_.process(samples);
+    if (spectrum_enabled_ && !spectrum_settled) analyzer_.process(samples);
     publish_snapshot(samples.data(), count, buffer->time, silent, spectrum_settled);
     offset += count;
   }
@@ -477,10 +481,11 @@ void PipeWireCapture::publish_snapshot(const float* samples, std::size_t frames,
       static_cast<std::size_t>(snapshot.pcm_frames) * negotiated_channels_;
   if (samples != nullptr && pcm_values > 0)
     std::copy_n(samples, pcm_values, snapshot.pcm.begin());
-  const std::size_t spectrum_size = analyzer_.bars() * analyzer_.channels();
+  const auto spectrum_channels = spectrum_enabled_ ? analyzer_.channels() : 0;
+  const std::size_t spectrum_size = analyzer_.bars() * spectrum_channels;
   if (snapshot.spectrum.size() != spectrum_size)
     snapshot.spectrum.resize(spectrum_size);
-  snapshot.spectrum_channels = analyzer_.channels();
+  snapshot.spectrum_channels = spectrum_channels;
   const std::size_t count = std::min(frames, waveform_samples);
   if (count > 0 && negotiated_channels_ == 1) {
     std::copy_n(samples, count, snapshot.waveform.begin());
@@ -489,10 +494,10 @@ void PipeWireCapture::publish_snapshot(const float* samples, std::size_t frames,
       snapshot.waveform[frame] = (samples[2 * frame] + samples[2 * frame + 1]) * 0.5F;
   }
   std::fill(snapshot.waveform.begin() + count, snapshot.waveform.end(), 0.0F);
-  if (spectrum_settled) {
+  if (spectrum_enabled_ && spectrum_settled) {
     if (!snapshot.spectrum_settled)
       std::fill(snapshot.spectrum.begin(), snapshot.spectrum.end(), 0.0);
-  } else {
+  } else if (spectrum_enabled_) {
     analyzer_.copy_latest(snapshot.spectrum);
   }
   snapshot.spectrum_settled = spectrum_settled;
@@ -530,7 +535,9 @@ plainroot_audio_result PipeWireCapture::read(
     metadata.pcm_frames = frame.pcm_frames;
     metadata.pcm_channels = frame.pcm_channels;
     metadata.sample_rate = frame.sample_rate;
-    metadata.spectrum_bins = static_cast<std::uint32_t>(analyzer_.bars());
+    metadata.spectrum_bins = frame.spectrum_channels != 0
+        ? static_cast<std::uint32_t>(frame.spectrum.size() / frame.spectrum_channels)
+        : 0;
     metadata.spectrum_channels = frame.spectrum_channels;
     metadata.sequence = frame.sequence;
     metadata.timestamp_ns = frame.timestamp_ns;

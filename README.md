@@ -30,7 +30,10 @@ float frames. Its required element capacity is
 `pcm_frames * pcm_channels`, with sample rate and channel count in the snapshot.
 The waveform contains up to 512 mono float samples normalized to `[-1, 1]`.
 Spectrum data contains `spectrum_bins * spectrum_channels` doubles in
-channel-major order, with up to 2048 bins per channel. A snapshot includes a
+channel-major order, with up to 2048 bins per channel. As of 0.1.2,
+`spectrum_bins = 0` in the capture options skips Cava analysis and returns
+zero spectrum bins and channels. PCM, waveform, and activity notifications
+work in either capture mode. A snapshot includes a
 sequence number, PipeWire timestamp, streaming state, silence flag, and
 underrun flag. Set `snapshot.struct_size` before reading; the function reports
 `PLAINROOT_AUDIO_RESULT_BUFFER_TOO_SMALL` and required sizes when supplied arrays
