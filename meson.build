@@ -13,7 +13,7 @@ project(
   ],
 )
 
-pipewire_dep = dependency('libpipewire-0.3', version: '>= 0.3')
+pipewire_dep = dependency('libpipewire-0.3', version: '>= 1.0.5')
 cava_dep = dependency('cava', version: '>= 0.10.6')
 
 audio_library = library(

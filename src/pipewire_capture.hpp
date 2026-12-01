@@ -50,7 +50,7 @@ class PipeWireCapture final {
   bool configure_source(std::uint32_t kind, const char* node_name,
                         std::string* error);
   void stop();
-  void set_debug(bool enabled) { debug_ = enabled; }
+  void set_debug(bool enabled) { debug_.store(enabled, std::memory_order_relaxed); }
   bool started() const { return initialized_; }
   bool streaming() const { return streaming_.load(std::memory_order_acquire); }
   int activity_fd();
@@ -108,7 +108,7 @@ class PipeWireCapture final {
   std::atomic<bool> streaming_{false};
   std::atomic<bool> underrun_{false};
   std::atomic<bool> stopping_{false};
-  bool debug_ = false;
+  std::atomic<bool> debug_{false};
   std::uint32_t source_kind_ = 0;
   std::string source_node_name_;
   bool pw_initialized_ = false;

@@ -55,7 +55,7 @@ and resumes with the next active buffer.
 
 ## Build dependencies
 
-- PipeWire 0.3 development files
+- PipeWire development files, version 1.0.5 or newer
 - Cava 0.10.6 or newer
 - Meson 1.3 or newer and a C++23 compiler
 
