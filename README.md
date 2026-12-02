@@ -56,7 +56,8 @@ and resumes with the next active buffer.
 ## Build dependencies
 
 - PipeWire development files, version 1.0.5 or newer
-- Cava 0.10.6 or newer
+- Cava 0.10.6 or newer. Meson checks for `cava.pc` first and falls back to
+  `libcava.pc` if the first package is absent or below the minimum version.
 - Meson 1.3 or newer and a C++23 compiler
 
 The library is LGPL-3.0-or-later and installs its public header and pkg-config

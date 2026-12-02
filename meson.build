@@ -14,7 +14,11 @@ project(
 )
 
 pipewire_dep = dependency('libpipewire-0.3', version: '>= 1.0.5')
-cava_dep = dependency('cava', version: '>= 0.10.6')
+cava_version = '>= 0.10.6'
+cava_dep = dependency('cava', version: cava_version, method: 'pkg-config', required: false)
+if not cava_dep.found()
+  cava_dep = dependency('libcava', version: cava_version, method: 'pkg-config')
+endif
 
 audio_library = library(
   'plainroot-audio',
